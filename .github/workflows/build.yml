@@ -35,17 +35,17 @@ jobs:
       - name: 2. Install Build Dependencies & Repo
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
-            git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev \
-            libelf-dev liblz4-tool libncurses6 libncurses-dev libsdl1.2-dev libssl-dev libxml2 \
-            libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev \
-            python3-pyelftools
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache curl flex git git-lfs gnupg gperf \
+            imagemagick libelf-dev lz4 libncurses-dev libssl-dev libxml2 \
+            libxml2-utils lzop pngcrush rsync schedtool squashfs-tools \
+            xsltproc zip zlib1g-dev python3-pyelftools ca-certificates
           sudo ln -sf /usr/bin/python3 /usr/bin/python
           mkdir -p ~/bin
-          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
           chmod a+x ~/bin/repo
           echo "$HOME/bin" >> $GITHUB_PATH
-
+          
       - name: 3. Initialize & Sync PixelOS Source (Minimal Footprint)
         run: |
           mkdir -p ~/pixelos && cd ~/pixelos
