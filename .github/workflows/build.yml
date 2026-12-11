@@ -82,7 +82,7 @@ jobs:
 
           # Toolchains fetched at the manifest revision, sparse to keep disk small
           git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 prebuilts/clang/host/linux-x86
-          (cd prebuilts/clang/host/linux-x86 && git sparse-checkout set clang-r547379)
+          (cd prebuilts/clang/host/linux-x86 && git sparse-checkout set clang-r547379 soong)
 
           git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/rust-toolchain/linux-x86 prebuilts/rust-toolchain/linux-x86
           (cd prebuilts/rust-toolchain/linux-x86 && git sparse-checkout set 1.91.1 1.92.0 1.93.1)
