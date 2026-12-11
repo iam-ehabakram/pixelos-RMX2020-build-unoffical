@@ -101,14 +101,23 @@ jobs:
           rm -rf hardware/mediatek && git clone --depth=1 -b seventeen https://github.com/yaap/hardware_mediatek.git hardware/mediatek
           rm -rf device/mediatek/sepolicy_vndr && git clone --depth=1 -b seventeen https://github.com/yaap/device_mediatek_sepolicy_vndr.git device/mediatek/sepolicy_vndr
 
-      - name: 5. Generate Signing Keys & Configure Tree
+      - name: 5. Restore Signing Keys & Configure Tree
+        env:
+          SIGNING_KEYS_B64: ${{ secrets.SIGNING_KEYS }}
         run: |
           cd ~/pixelos
           mkdir -p ~/.android-certs
-          subject='/C=EG/ST=Giza/L=Giza/O=PixelOS/OU=Android/CN=PixelOS/emailAddress=ehabakram2010@gmail.com'
-          for x in releasekey platform shared media networkstack nfc testkey cyngn-priv-app bluetooth sdk_sandbox verifiedboot; do
-              echo "" | ./development/tools/make_key ~/.android-certs/$x "$subject" || true
-          done
+          if [ -n "$SIGNING_KEYS_B64" ]; then
+            printf '%s' "$SIGNING_KEYS_B64" | base64 -d | tar xzf - -C ~/.android-certs
+            echo "Restored the persistent signing keys from the SIGNING_KEYS secret"
+          else
+            echo "No SIGNING_KEYS secret found; generating throwaway keys for this run"
+            subject='/C=EG/ST=Giza/L=Giza/O=PixelOS/OU=Android/CN=PixelOS/emailAddress=ehabakram2010@gmail.com'
+            for x in releasekey platform shared media networkstack nfc testkey cyngn-priv-app bluetooth sdk_sandbox verifiedboot; do
+                echo "" | ./development/tools/make_key ~/.android-certs/$x "$subject" || true
+            done
+          fi
+          ls -1 ~/.android-certs
 
           echo "PRODUCT_DEFAULT_DEV_CERTIFICATE := $HOME/.android-certs/releasekey" >> device/realme/RMX2020/custom_RMX2020.mk
 
