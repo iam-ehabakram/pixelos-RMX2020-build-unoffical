@@ -54,11 +54,14 @@ jobs:
           <?xml version="1.0" encoding="UTF-8"?>
           <manifest>
             <remove-project name="platform/prebuilts/clang/host/darwin-x86" />
+            <remove-project name="platform/prebuilts/clang/host/linux-x86" />
+            <remove-project name="platform/prebuilts/rust-toolchain/linux-x86" />
             <remove-project name="platform/prebuilts/go/darwin-x86" />
             <remove-project name="platform/prebuilts/qemu-kernel" />
             <remove-project name="platform/prebuilts/android-emulator" />
             <remove-project name="platform/prebuilts/sdk" />
             <remove-project name="platform/prebuilts/ndk" />
+            <remove-project name="toolchain/pgo-profiles" />
             <remove-project name="platform/test/vts" />
             <remove-project name="platform/test/vts-testcase/hal" />
             <remove-project name="platform/test/vts-testcase/kernel" />
@@ -77,6 +80,15 @@ jobs:
           rm -rf prebuilts/*/darwin-x86 prebuilts/*/*/darwin-x86
           rm -rf hardware/qcom* vendor/qcom* device/qcom*
 
+          # Toolchains fetched at the manifest revision, sparse to keep disk small
+          git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 prebuilts/clang/host/linux-x86
+          (cd prebuilts/clang/host/linux-x86 && git sparse-checkout set clang-r547379)
+
+          git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/rust-toolchain/linux-x86 prebuilts/rust-toolchain/linux-x86
+          (cd prebuilts/rust-toolchain/linux-x86 && git sparse-checkout set 1.91.1 1.92.0 1.93.1)
+
+          git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/toolchain/pgo-profiles toolchain/pgo-profiles
+          (cd toolchain/pgo-profiles && git sparse-checkout set sampling)
           df -h /
 
       - name: 4. Clone RMX2020 Trees & Dependencies
