@@ -58,25 +58,40 @@ jobs:
           <?xml version="1.0" encoding="UTF-8"?>
           <manifest>
             <remove-project name="platform/prebuilts/clang/host/darwin-x86" />
+            <remove-project name="platform/prebuilts/clang/host/linux-x86" />
+            <remove-project name="platform/prebuilts/rust-toolchain/linux-x86" />
             <remove-project name="platform/prebuilts/go/darwin-x86" />
             <remove-project name="platform/prebuilts/qemu-kernel" />
             <remove-project name="platform/prebuilts/android-emulator" />
             <remove-project name="platform/prebuilts/sdk" />
+            <remove-project name="platform/prebuilts/ndk" />
+            <remove-project name="toolchain/pgo-profiles" />
             <remove-project name="platform/test/vts" />
             <remove-project name="platform/test/vts-testcase/hal" />
             <remove-project name="platform/test/vts-testcase/kernel" />
             <remove-project name="platform/test/cts-root" />
             <remove-project name="platform/test/suite_harness" />
+            <remove-project name="platform/tools/tradefederation" />
+            <remove-project name="platform/tools/tradefederation/prebuilts" />
           </manifest>
           EOF
 
-          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
+          repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
           
-          # تنظيف الكاش والأدوات غير المستخدمة فوراً
+          # حذف الكاش وأرشيفات git المكررة لاستعادة ~40 جيجا فوراً
           rm -rf .repo/lfs/objects/*
+          find .repo/project-objects -type f -name "*.pack" -delete
           rm -rf prebuilts/*/darwin-x86 prebuilts/*/*/darwin-x86
           df -h /
 
+          # سحب أدوات clang و rust المطلوبة فقط بحجم مصغّر (~4GB بدلاً من 36GB)
+          git clone --depth=1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 prebuilts/clang/host/linux-x86
+          (cd prebuilts/clang/host/linux-x86 && git sparse-checkout set clang-r547379 clang-r563880)
+
+          git clone --depth=1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/rust-toolchain/linux-x86 prebuilts/rust-toolchain/linux-x86
+          (cd prebuilts/rust-toolchain/linux-x86 && git sparse-checkout set 1.82.0 1.83.0 1.84.0 1.85.0)
+          
+          df -h /
       - name: 4. Clone RMX2020 Trees & Dependencies
         run: |
           cd ~/pixelos
