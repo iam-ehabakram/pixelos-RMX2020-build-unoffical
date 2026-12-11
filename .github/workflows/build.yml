@@ -136,7 +136,19 @@ jobs:
           export WITH_DEXPREOPT=false
           export _JAVA_OPTIONS="-Xmx6g"
           source build/envsetup.sh
-          lunch ${{ github.event.inputs.lunch_target }}
+
+          # 1. اكتشاف اسم المنتج الفعلي من شجرة الجهاز (lineage_RMX2020 أو pixelos_RMX2020)
+          PRODUCT_NAME=$(grep -h "COMMON_LUNCH_CHOICES" device/realme/RMX2020/AndroidProducts.mk | head -n 1 | sed -E 's/.*:= *//; s/-user.*//; s/-eng.*//; s/-.*//')
+          [ -z "$PRODUCT_NAME" ] && PRODUCT_NAME=$(basename $(ls device/realme/RMX2020/*_RMX2020.mk | head -n 1) .mk)
+
+          # 2. اكتشاف كود الـ release الصحيح لفرع PixelOS seventeen تلقائياً
+          RELEASE_TAG=$(ls build/release/aconfig/ 2>/dev/null | grep -E '^(bp|cp|ap)[0-9][a-z]' | sort | tail -n 1)
+          [ -z "$RELEASE_TAG" ] && RELEASE_TAG="bp2a"
+
+          LUNCH_COMBO="${PRODUCT_NAME}-${RELEASE_TAG}-userdebug"
+          echo "Detected Lunch Combo: $LUNCH_COMBO"
+
+          lunch "$LUNCH_COMBO"
           mka ${{ github.event.inputs.build_command }} -j$(nproc --all)
 
       - name: 7. Upload ROM to GitHub Releases
