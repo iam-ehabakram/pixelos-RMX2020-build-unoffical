@@ -3,12 +3,8 @@ name: Build PixelOS 17 for RMX2020
 on:
   workflow_dispatch:
     inputs:
-      lunch_target:
-        description: 'Lunch target (e.g., pixelos_RMX2020-bp2a-userdebug or lineage_RMX2020-userdebug)'
-        required: true
-        default: 'pixelos_RMX2020-userdebug'
       build_command:
-        description: 'Make target (bacon / bootimage)'
+        description: 'Make target (bacon for full ROM / bootimage for kernel & boot only)'
         required: true
         default: 'bacon'
 
@@ -18,7 +14,7 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      - name: 1. Free Up Disk Space (~145GB Free)
+      - name: 1. Free Up Disk Space (~110GB Free)
         run: |
           df -h /
           sudo rm -rf /usr/share/dotnet \
@@ -45,7 +41,7 @@ jobs:
           curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
           chmod a+x ~/bin/repo
           echo "$HOME/bin" >> $GITHUB_PATH
-          
+
       - name: 3. Initialize & Sync PixelOS Source (Minimal Footprint)
         run: |
           mkdir -p ~/pixelos && cd ~/pixelos
@@ -78,36 +74,33 @@ jobs:
 
           repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
           
-          # حذف الكاش وأرشيفات git المكررة لاستعادة ~40 جيجا فوراً
+          # حذف الكاش وأرشيفات git ومجلدات Qualcomm غير المستخدمة لتوفير ~55GB إجمالاً لبناء bacon
           rm -rf .repo/lfs/objects/*
           find .repo/project-objects -type f -name "*.pack" -delete
           rm -rf prebuilts/*/darwin-x86 prebuilts/*/*/darwin-x86
-          df -h /
+          rm -rf hardware/qcom* vendor/qcom* device/qcom*
 
-          # سحب أدوات clang و rust المطلوبة فقط بحجم مصغّر (~4GB بدلاً من 36GB)
+          # سحب أدوات clang و rust و pgo-profiles المطلوبة فقط بحجم مصغّر
           git clone --depth=1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 prebuilts/clang/host/linux-x86
           (cd prebuilts/clang/host/linux-x86 && git sparse-checkout set clang-r547379 clang-r563880)
 
           git clone --depth=1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/rust-toolchain/linux-x86 prebuilts/rust-toolchain/linux-x86
           (cd prebuilts/rust-toolchain/linux-x86 && git sparse-checkout set 1.82.0 1.83.0 1.84.0 1.85.0)
+
+          git clone --depth=1 --filter=blob:none --sparse https://android.googlesource.com/toolchain/pgo-profiles toolchain/pgo-profiles
+          (cd toolchain/pgo-profiles && git sparse-checkout set sampling)
           
           df -h /
+
       - name: 4. Clone RMX2020 Trees & Dependencies
         run: |
           cd ~/pixelos
-          # Device-Tree
           rm -rf device/realme/RMX2020 && git clone --depth=1 -b 17.0 https://github.com/szyryjn911/android_device_realme_RMX2020.git device/realme/RMX2020
-          # Kernel-Tree
           rm -rf kernel/realme/RMX2020 && git clone --depth=1 -b 17.0 https://github.com/szyryjn911/android_kernel_realme_RMX2020.git kernel/realme/RMX2020
-          # Vendor-Tree
           rm -rf vendor/realme/RMX2020 && git clone --depth=1 -b seventeen https://github.com/szyryjn911/proprietary_vendor_realme_rmx2020.git vendor/realme/RMX2020
-          # Vendor_ims-Tree
           rm -rf vendor/realme/RMX2020-ims && git clone --depth=1 -b seventeen https://github.com/szyryjn911/proprietary_vendor_realme_rmx2020-ims.git vendor/realme/RMX2020-ims
-          # mediatek-Hardware
           rm -rf hardware/mediatek && git clone --depth=1 -b seventeen https://github.com/yaap/hardware_mediatek.git hardware/mediatek
-          # mediatek-Sepolicy_vndr
           rm -rf device/mediatek/sepolicy_vndr && git clone --depth=1 -b seventeen https://github.com/yaap/device_mediatek_sepolicy_vndr.git device/mediatek/sepolicy_vndr
-          # sepolicy
           rm -rf device/lineage/sepolicy && git clone --depth=1 -b lineage-24.0 https://github.com/LineageOS/android_device_lineage_sepolicy device/lineage/sepolicy
 
       - name: 5. Generate Signing Keys & Configure Tree
@@ -119,12 +112,18 @@ jobs:
               echo "" | ./development/tools/make_key ~/.android-certs/$x "$subject" || true
           done
 
-          # ربط المفاتيح بملف المنتج في شجرة الجهاز
-          MK_FILE=$(ls device/realme/RMX2020/*RMX2020.mk | head -n 1)
-          echo "Using product makefile: $MK_FILE"
-          echo "PRODUCT_DEFAULT_DEV_CERTIFICATE := $HOME/.android-certs/releasekey" >> "$MK_FILE"
+          # ضمان وجود pixelos_RMX2020.mk وربط مفاتيح التوقيع
+          if [ ! -f "device/realme/RMX2020/pixelos_RMX2020.mk" ] && [ -f "device/realme/RMX2020/lineage_RMX2020.mk" ]; then
+            cp device/realme/RMX2020/lineage_RMX2020.mk device/realme/RMX2020/pixelos_RMX2020.mk
+            sed -i 's/lineage_RMX2020/pixelos_RMX2020/g' device/realme/RMX2020/pixelos_RMX2020.mk
+            sed -i 's|vendor/lineage/config/common_full_phone.mk|vendor/pixelos/config/common_full_phone.mk|g' device/realme/RMX2020/pixelos_RMX2020.mk
+            sed -i 's/lineage_RMX2020/pixelos_RMX2020/g' device/realme/RMX2020/AndroidProducts.mk
+          fi
 
-          # تصحيح مسار BoardConfigReservedSize إذا كان vendor/pixelos موجوداً بدلاً من vendor/lineage
+          for f in device/realme/RMX2020/*RMX2020.mk; do
+            echo "PRODUCT_DEFAULT_DEV_CERTIFICATE := $HOME/.android-certs/releasekey" >> "$f"
+          done
+
           if [ -f "vendor/pixelos/config/BoardConfigReservedSize.mk" ]; then
             sed -i 's|vendor/lineage/config/BoardConfigReservedSize.mk|vendor/pixelos/config/BoardConfigReservedSize.mk|g' device/realme/RMX2020/BoardConfig.mk
           fi
@@ -137,18 +136,11 @@ jobs:
           export _JAVA_OPTIONS="-Xmx6g"
           source build/envsetup.sh
 
-          # 1. اكتشاف اسم المنتج الفعلي من شجرة الجهاز (lineage_RMX2020 أو pixelos_RMX2020)
-          PRODUCT_NAME=$(grep -h "COMMON_LUNCH_CHOICES" device/realme/RMX2020/AndroidProducts.mk | head -n 1 | sed -E 's/.*:= *//; s/-user.*//; s/-eng.*//; s/-.*//')
-          [ -z "$PRODUCT_NAME" ] && PRODUCT_NAME=$(basename $(ls device/realme/RMX2020/*_RMX2020.mk | head -n 1) .mk)
-
-          # 2. اكتشاف كود الـ release الصحيح لفرع PixelOS seventeen تلقائياً
           RELEASE_TAG=$(ls build/release/aconfig/ 2>/dev/null | grep -E '^(bp|cp|ap)[0-9][a-z]' | sort | tail -n 1)
-          [ -z "$RELEASE_TAG" ] && RELEASE_TAG="bp2a"
+          [ -z "$RELEASE_TAG" ] && RELEASE_TAG="cp2a"
 
-          LUNCH_COMBO="${PRODUCT_NAME}-${RELEASE_TAG}-userdebug"
-          echo "Detected Lunch Combo: $LUNCH_COMBO"
-
-          lunch "$LUNCH_COMBO"
+          echo "Running lunch pixelos_RMX2020-${RELEASE_TAG}-userdebug"
+          lunch "pixelos_RMX2020-${RELEASE_TAG}-userdebug"
           mka ${{ github.event.inputs.build_command }} -j$(nproc --all)
 
       - name: 7. Upload ROM to GitHub Releases
