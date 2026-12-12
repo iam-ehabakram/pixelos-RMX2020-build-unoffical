@@ -80,10 +80,18 @@ jobs:
           rm -rf prebuilts/*/darwin-x86 prebuilts/*/*/darwin-x86
           rm -rf hardware/qcom* vendor/qcom* device/qcom*
 
-          # Toolchains fetched at the manifest revision, complete so every referenced path exists
-          git clone --depth=1 -b android-17.0.0_r1 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 prebuilts/clang/host/linux-x86
-          git clone --depth=1 -b android-17.0.0_r1 https://android.googlesource.com/platform/prebuilts/rust-toolchain/linux-x86 prebuilts/rust-toolchain/linux-x86
-          git clone --depth=1 -b android-17.0.0_r1 https://android.googlesource.com/toolchain/pgo-profiles toolchain/pgo-profiles
+          # Toolchains at the manifest revision: sparse, but every directory the build references
+          git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 prebuilts/clang/host/linux-x86
+          (cd prebuilts/clang/host/linux-x86 && git sparse-checkout set soong clang-r547379 clang-r596125 clang-r563880c clang-r584948b clang-3289846)
+
+          git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/rust-toolchain/linux-x86 prebuilts/rust-toolchain/linux-x86
+          (cd prebuilts/rust-toolchain/linux-x86 && git sparse-checkout set 1.91.1 1.92.0 1.93.1 stable)
+
+          git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/toolchain/pgo-profiles toolchain/pgo-profiles
+          (cd toolchain/pgo-profiles && git sparse-checkout set sampling)
+
+          # Drop the git object stores of the toolchain clones; the build only needs the working trees
+          rm -rf prebuilts/clang/host/linux-x86/.git prebuilts/rust-toolchain/linux-x86/.git toolchain/pgo-profiles/.git
           df -h /
 
       - name: 4. Clone RMX2020 Trees & Dependencies
@@ -131,15 +139,27 @@ jobs:
           lunch "custom_RMX2020-${RELEASE_TAG}-userdebug"
           m ${{ github.event.inputs.build_command }} -j$(nproc --all)
 
-      - name: 7. Upload ROM to GitHub Releases
+      - name: 7. Collect ROM outputs
         if: success()
-        uses: softprops/action-gh-release@v2
+        run: |
+          mkdir -p out-artifacts
+          cp -v /home/runner/pixelos/out/target/product/RMX2020/PixelOS*.zip out-artifacts/ || true
+          cp -v /home/runner/pixelos/out/target/product/RMX2020/boot.img out-artifacts/ || true
+          cp -v /home/runner/pixelos/out/target/product/RMX2020/recovery.img out-artifacts/ || true
+          ls -lh out-artifacts
+          df -h /
+
+      - name: 8. Upload ROM as a build artifact (private repository only)
+        if: success() && github.event.repository.private == true
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: RMX2020-${{ github.run_number }}
-          name: PixelOS 17 - RMX2020 (Build #${{ github.run_number }})
-          files: |
-            /home/runner/pixelos/out/target/product/RMX2020/PixelOS*.zip
-            /home/runner/pixelos/out/target/product/RMX2020/boot.img
-            /home/runner/pixelos/out/target/product/RMX2020/recovery.img
-          draft: false
-          prerelease: true
+          name: PixelOS-17-RMX2020-${{ github.run_number }}
+          path: out-artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: 8b. Skip artifact upload while the repository is public
+        if: success() && github.event.repository.private != true
+        run: |
+          echo "Repository is public, so the ROM was NOT uploaded as an artifact."
+          echo "Nothing was published and no tag or release was created."
