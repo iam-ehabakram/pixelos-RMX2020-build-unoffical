@@ -123,8 +123,17 @@ jobs:
           rm -rf prebuilts/*/windows* prebuilts/*/*/windows*
           rm -rf hardware/qcom* vendor/qcom* device/qcom*
           rm -rf development/samples
-          # cts and pdk stay: cts/Android.bp defines cts_defaults, which modules all over
-          # the tree depend on, so deleting it breaks the soong bootstrap.
+          rm -rf pdk
+
+          # cts is not part of the ROM, but cts/Android.bp defines cts_defaults and modules
+          # all over the tree depend on it, so the tree cannot be deleted. What makes it huge
+          # is test binaries, jars and assets, so drop the files over 1 MB and keep every
+          # small source file: that gives the room back without breaking the soong analysis.
+          echo "=== cts before"; du -sh cts 2>/dev/null || true
+          find cts -type f -size +1M -delete 2>/dev/null || true
+          find cts -type l -delete 2>/dev/null || true
+          find cts -depth -type d -empty -delete 2>/dev/null || true
+          echo "=== cts after"; du -sh cts 2>/dev/null || true
           echo "=== disk after the cleanup"; df -h /
 
       - name: 5. Sync pass 2, the heavy prebuilts as the manifest ships them
