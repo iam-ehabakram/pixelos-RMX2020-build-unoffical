@@ -65,77 +65,77 @@ jobs:
           chmod a+x ~/bin/repo
           echo "$HOME/bin" >> $GITHUB_PATH
 
-      - name: 3. Initialize & Sync PixelOS Source (Minimal Footprint)
+      - name: 3. Initialize & Sync PixelOS Source (Manifest Prebuilts)
         run: |
           mkdir -p ~/pixelos && cd ~/pixelos
           git config --global user.name "iam-ehabakram"
           git config --global user.email "ehabakram2010@gmail.com"
           repo init -u https://github.com/PixelOS-AOSP/android_manifest.git -b seventeen --depth=1 --git-lfs -g default,-darwin,-mips,-notdefault
-          
+
+          # Pass 1 syncs everything except the heavy prebuilt projects, so the peak fits on
+          # the runner disk. They come back in pass 2 straight from the manifest, no external
+          # clones and no hand-built sparse checkouts.
           mkdir -p .repo/local_manifests
-          cat << 'EOF' > .repo/local_manifests/remove.xml
+          cat << 'EOF' > .repo/local_manifests/defer.xml
           <?xml version="1.0" encoding="UTF-8"?>
           <manifest>
             <remove-project name="platform/prebuilts/clang/host/darwin-x86" />
+            <remove-project name="platform/prebuilts/go/darwin-x86" />
             <remove-project name="platform/prebuilts/clang/host/linux-x86" />
             <remove-project name="platform/prebuilts/rust-toolchain/linux-x86" />
-            <remove-project name="platform/prebuilts/go/darwin-x86" />
-            <remove-project name="platform/prebuilts/qemu-kernel" />
-            <remove-project name="platform/prebuilts/android-emulator" />
             <remove-project name="platform/prebuilts/sdk" />
             <remove-project name="platform/prebuilts/ndk" />
+            <remove-project name="platform/prebuilts/qemu-kernel" />
+            <remove-project name="platform/prebuilts/android-emulator" />
             <remove-project name="toolchain/pgo-profiles" />
             <remove-project name="platform/test/vts-testcase/hal" />
             <remove-project name="platform/test/vts-testcase/kernel" />
           </manifest>
           EOF
 
+          echo "=== pass 1: the tree without the heavy prebuilt projects"
           repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
-          
-          # حذف الكاش وأرشيفات git ومجلدات Qualcomm غير المستخدمة لتوفير ~55GB إجمالاً لبناء bacon
+          echo "=== disk after pass 1"; df -h /
+          du -sh ~/pixelos
+
+          echo "=== free room: git object packs and content the build never reads"
           rm -rf .repo/lfs/objects/*
-          find .repo/project-objects -type f -name "*.pack" -delete
+          find .repo/project-objects -type f -name "*.pack" -delete 2>/dev/null || true
           rm -rf prebuilts/*/darwin-x86 prebuilts/*/*/darwin-x86
+          rm -rf prebuilts/*/windows* prebuilts/*/*/windows*
           rm -rf hardware/qcom* vendor/qcom* device/qcom*
+          rm -rf cts pdk development/samples
+          echo "=== disk after the pass 1 cleanup"; df -h /
 
-          # Toolchains at the manifest revision: sparse, but every directory the build references
-          git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 prebuilts/clang/host/linux-x86
-          (cd prebuilts/clang/host/linux-x86 && git sparse-checkout set soong clang-r547379 clang-r596125 clang-r563880c clang-r584948b clang-3289846)
+          echo "=== pass 2: the heavy projects, exactly as the manifest ships them"
+          rm -f .repo/local_manifests/defer.xml
+          repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune \
+            prebuilts/clang/host/linux-x86 \
+            prebuilts/rust-toolchain/linux-x86 \
+            prebuilts/sdk \
+            prebuilts/ndk \
+            prebuilts/qemu-kernel \
+            prebuilts/android-emulator \
+            toolchain/pgo-profiles \
+            test/vts-testcase/hal \
+            test/vts-testcase/kernel
+          echo "=== disk after pass 2"; df -h /
+          du -sh prebuilts/sdk prebuilts/clang/host/linux-x86 test/vts-testcase/hal 2>/dev/null || true
 
-          git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/rust-toolchain/linux-x86 prebuilts/rust-toolchain/linux-x86
-          (cd prebuilts/rust-toolchain/linux-x86 && git sparse-checkout set 1.91.1 1.92.0 1.93.1 stable)
+          echo "=== drop repo metadata and git history: the build only reads working trees"
+          du -sh .repo 2>/dev/null || true
+          rm -rf .repo
+          find . -name .git -prune -exec rm -rf {} + 2>/dev/null || true
+          echo "=== disk after dropping git metadata"; df -h /
 
-          git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/toolchain/pgo-profiles toolchain/pgo-profiles
-          (cd toolchain/pgo-profiles && git sparse-checkout set sampling)
-
-          # prebuilts/sdk is removed from the manifest above to save disk, but soong needs its
-          # released-API text files (prebuilt_apis) and the current SDK jars. Fetch just those.
-          git clone --depth=1 -b android-17.0.0_r1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/sdk prebuilts/sdk
-          df -h /
-          (cd prebuilts/sdk && git sparse-checkout set --no-cone \
-            '/Android.bp' '/CleanSpec.mk' '/METADATA' '/NOTICE' '/TEST_MAPPING' '/BUILD.bazel' \
-            '/latest' '/definitions.mk' '/toolchains.bzl' '/utils.bzl' \
-            '/java_toolchain_has_all_android_jars.sh' '/create-android-plus-updatable-jar.sh' \
-            '/tools/**' '/current/**' \
-            '/*/public/**' '/*/system/**' '/*/test/**' '/*/module-lib/**' '/*/system-server/**')
           for f in prebuilts/sdk/Android.bp \
-                   prebuilts/sdk/4/public/android.jar \
-                   prebuilts/sdk/31/public/android.jar \
                    prebuilts/sdk/31/public/framework.aidl \
                    prebuilts/sdk/34/public/android.jar \
-                   prebuilts/sdk/37.0/public/api/com.android.media.remotedisplay.txt \
-                   prebuilts/sdk/current/public/android.jar \
-                   prebuilts/sdk/tools/core-lambda-stubs.jar; do
+                   prebuilts/clang/host/linux-x86/soong/Android.bp \
+                   test/vts-testcase/hal; do
             if [ -e "$f" ]; then echo "HAVE $f"; else echo "MISSING $f"; df -h /; exit 1; fi
           done
-          du -sh prebuilts/sdk
-          df -h /
-
-          # Drop the git object stores of the toolchain clones; the build only needs the working trees
-          rm -rf prebuilts/clang/host/linux-x86/.git prebuilts/rust-toolchain/linux-x86/.git toolchain/pgo-profiles/.git prebuilts/sdk/.git
-          # The build only needs the working trees; dropping .repo frees several GB
-          echo "Freeing repo metadata:"; du -sh .repo 2>/dev/null || true
-          rm -rf .repo
+          du -sh ~/pixelos
           df -h /
 
       - name: 4. Clone RMX2020 Trees & Dependencies
