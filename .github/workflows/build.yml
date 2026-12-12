@@ -62,13 +62,8 @@ jobs:
             <remove-project name="platform/prebuilts/sdk" />
             <remove-project name="platform/prebuilts/ndk" />
             <remove-project name="toolchain/pgo-profiles" />
-            <remove-project name="platform/test/vts" />
             <remove-project name="platform/test/vts-testcase/hal" />
             <remove-project name="platform/test/vts-testcase/kernel" />
-            <remove-project name="platform/test/cts-root" />
-            <remove-project name="platform/test/suite_harness" />
-            <remove-project name="platform/tools/tradefederation" />
-            <remove-project name="platform/tools/tradefederation/prebuilts" />
           </manifest>
           EOF
 
