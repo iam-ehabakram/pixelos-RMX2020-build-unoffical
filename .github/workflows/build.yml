@@ -131,6 +131,29 @@ jobs:
           export WITH_DEXPREOPT=false
           export _JAVA_OPTIONS="-Xmx6g"
           source build/envsetup.sh
+          # Diagnostic: find the released API tracking files soong wants for these
+          # three legacy sdk libraries (so we can see what the synced tree really has).
+          echo "== prebuilts/sdk contents:"; ls -1 prebuilts/sdk | tr '\n' ' '; echo
+          du -sh prebuilts/sdk 2>/dev/null || true
+          for m in com.android.media.remotedisplay com.android.future.usb.accessory com.android.location.provider; do
+            for d in 35 36 36.1 37.0 37-prefinalized current; do
+              for s in public system test; do
+                f="prebuilts/sdk/$d/$s/api/$m.txt"
+                if [ -f "$f" ]; then echo "HAVE $f"; else echo "MISS $f"; fi
+              done
+            done
+          done
+          # These three legacy sdk libraries have no released-API tracking filegroups in
+          # this tree, so soong cannot resolve their latest-API dependencies. Use soong's
+          # documented escape hatch for exactly that case.
+          for f in frameworks/base/media/lib/remotedisplay/Android.bp frameworks/base/libs/usb/Android.bp frameworks/base/location/lib/Android.bp; do
+            perl -0pi -e 's/(java_sdk_library \{\s*\n\s*name: "[^"]+",)/$1\n    unsafe_ignore_missing_latest_api: true,/' "$f"
+            if grep -q 'unsafe_ignore_missing_latest_api: true' "$f"; then
+              echo "patched $f"
+            else
+              echo "PATCH FAILED $f"; exit 1
+            fi
+          done
 
           RELEASE_TAG=$(ls build/release/aconfig/ 2>/dev/null | grep -E '^(bp|cp|ap)[0-9][a-z]' | sort | tail -n 1)
           [ -z "$RELEASE_TAG" ] && RELEASE_TAG="cp2a"
