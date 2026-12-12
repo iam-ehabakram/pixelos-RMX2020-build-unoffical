@@ -91,7 +91,7 @@ jobs:
           df -h /
           (cd prebuilts/sdk && git sparse-checkout set --no-cone \
             '/Android.bp' '/CleanSpec.mk' '/METADATA' '/NOTICE' '/TEST_MAPPING' '/BUILD.bazel' \
-            '/tools/**' '/current/**' '/34/**' '/*/*/api/*.txt')
+            '/tools/**' '/current/**' '/31/**' '/32/**' '/33/**' '/34/**' '/*/*/api/*.txt')
           for f in prebuilts/sdk/Android.bp \
                    prebuilts/sdk/37.0/public/api/com.android.media.remotedisplay.txt \
                    prebuilts/sdk/current/public/android.jar \
@@ -104,6 +104,9 @@ jobs:
 
           # Drop the git object stores of the toolchain clones; the build only needs the working trees
           rm -rf prebuilts/clang/host/linux-x86/.git prebuilts/rust-toolchain/linux-x86/.git toolchain/pgo-profiles/.git prebuilts/sdk/.git
+          # The build only needs the working trees; dropping .repo frees several GB
+          echo "Freeing repo metadata:"; du -sh .repo 2>/dev/null || true
+          rm -rf .repo
           df -h /
 
       - name: 4. Clone RMX2020 Trees & Dependencies
