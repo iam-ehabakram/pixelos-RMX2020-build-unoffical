@@ -183,17 +183,11 @@ jobs:
           ls -lh out-artifacts
           df -h /
 
-      - name: 8. Upload ROM as a build artifact (private repository only)
-        if: success() && github.event.repository.private == true
+      - name: 8. Upload ROM as a build artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: PixelOS-17-RMX2020-${{ github.run_number }}
           path: out-artifacts
           if-no-files-found: warn
           retention-days: 14
-
-      - name: 8b. Skip artifact upload while the repository is public
-        if: success() && github.event.repository.private != true
-        run: |
-          echo "Repository is public, so the ROM was NOT uploaded as an artifact."
-          echo "Nothing was published and no tag or release was created."
