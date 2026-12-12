@@ -14,19 +14,42 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      - name: 1. Free Up Disk Space (~110GB Free)
+      - name: 1. Free Up Disk Space (runner tools this build never uses)
         run: |
-          df -h /
+          echo "=== disk before cleanup"; df -h /
+          echo "=== sizes of the runner toolchains we remove"
+          for d in /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/cabal /opt/stack \
+                   /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/Java* /opt/hostedtoolcache/Python \
+                   /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy \
+                   /usr/share/swift /opt/az /opt/microsoft /opt/pipx /usr/local/aws-cli /usr/local/aws \
+                   /usr/lib/google-cloud-sdk /usr/local/share/powershell /usr/share/miniconda \
+                   /usr/lib/mono /opt/google/chrome /usr/local/share/boost /usr/local/share/chromium \
+                   /usr/local/lib/node_modules /var/lib/docker; do
+            sudo du -sh "$d" 2>/dev/null || true
+          done
           sudo rm -rf /usr/share/dotnet \
                       /usr/local/lib/android \
-                      /opt/ghc \
+                      /opt/ghc /opt/cabal /opt/stack \
                       /opt/hostedtoolcache/CodeQL \
-                      /usr/local/share/boost \
-                      /usr/local/share/chromium \
+                      /opt/hostedtoolcache/Java* \
+                      /opt/hostedtoolcache/Python \
+                      /opt/hostedtoolcache/Ruby \
+                      /opt/hostedtoolcache/go \
+                      /opt/hostedtoolcache/PyPy \
+                      /usr/share/swift \
+                      /opt/az /opt/microsoft /opt/pipx \
+                      /usr/local/aws-cli /usr/local/aws \
+                      /usr/lib/google-cloud-sdk \
+                      /usr/local/share/powershell \
+                      /usr/share/miniconda /usr/lib/mono \
+                      /opt/google/chrome \
+                      /usr/local/share/boost /usr/local/share/chromium \
                       /usr/local/lib/node_modules
           sudo docker system prune -af || true
+          sudo rm -rf /var/lib/docker /var/lib/containerd
           sudo apt-get clean
-          df -h /
+          sudo rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+          echo "=== disk after cleanup"; df -h /
 
       - name: 2. Install Build Dependencies & Repo
         run: |
